@@ -22,6 +22,10 @@ export class StorageService {
 
   static clearQuiz() {
     storage.remove(STORAGE_KEYS.CURRENT_QUIZ);
+    this.clearProgress();
+  }
+
+  static clearProgress() {
     storage.remove(STORAGE_KEYS.QUIZ_PROGRESS);
     storage.remove(STORAGE_KEYS.QUIZ_ANSWERS);
   }
@@ -59,13 +63,15 @@ export class StorageService {
   }
 
   static loadSettings() {
-    return storage.get(STORAGE_KEYS.SETTINGS, {
+    const defaults = {
       shuffleQuestions: false,
       shuffleOptions: false,
       showExplanationImmediately: false,
       mode: 'evaluation', // 'evaluation' | 'study'
       timerEnabled: false,
       timerDuration: 0
-    });
+    };
+    // Merge so settings saved by older versions still get the new keys
+    return { ...defaults, ...storage.get(STORAGE_KEYS.SETTINGS, {}) };
   }
 }

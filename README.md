@@ -44,7 +44,7 @@ repasos-simulator/
 ## Instalación y desarrollo
 
 ```bash
-cd C:/Users/danic/Documents/Maestría/Repasos/repasos-simulator
+cd C:/Users/danic/Documents/GitHub/repasos-simulator
 npm install
 npm run dev      # Servidor dev en http://localhost:5173
 npm run build    # Build producción en ./dist

@@ -6,7 +6,7 @@
  * Generates a unique ID
  */
 export function generateId() {
-  return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
 }
 
 /**
@@ -212,13 +212,17 @@ export function createToast(message, type = 'info', duration = 3000) {
   const container = getOrCreateToastContainer();
   const toast = document.createElement('div');
   toast.className = `toast ${type}`;
-  toast.innerHTML = `
-    <span>${message}</span>
-    <button class="btn btn-ghost btn-sm" aria-label="Cerrar">✕</button>
-  `;
 
-  const closeBtn = toast.querySelector('button');
+  const span = document.createElement('span');
+  span.textContent = message; // textContent: never inject HTML from quiz data
+  toast.appendChild(span);
+
+  const closeBtn = document.createElement('button');
+  closeBtn.className = 'btn btn-ghost btn-sm';
+  closeBtn.setAttribute('aria-label', 'Cerrar');
+  closeBtn.textContent = '✕';
   closeBtn.addEventListener('click', () => toast.remove());
+  toast.appendChild(closeBtn);
 
   container.appendChild(toast);
 

@@ -6,11 +6,7 @@
 
 import { validateQuiz } from './quiz-lib.js';
 import { readFile } from 'fs/promises';
-import { fileURLToPath } from 'url';
-import { dirname, resolve } from 'path';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
+import { resolve } from 'path';
 
 async function main() {
   const args = process.argv.slice(2);

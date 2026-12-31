@@ -1,7 +1,7 @@
 /**
  * Question Card Component - Renders a single question with appropriate input
  */
-import { createToast } from '../utils/helpers.js';
+import { matchKeywords } from '../utils/helpers.js';
 
 export class QuestionCard {
   constructor(question, userAnswer, onAnswerChange, options = {}) {
@@ -11,6 +11,7 @@ export class QuestionCard {
     this.showFeedback = options.showFeedback || false;
     this.isReview = options.isReview || false;
     this.element = null;
+    this._containerBound = false;
   }
 
   render() {
@@ -39,7 +40,7 @@ export class QuestionCard {
         <div class="question-number">${this.question._index || ''}</div>
         <div style="flex: 1;">
           <p class="question-text">${this.escapeHtml(this.question.question)}</p>
-          <span class="question-type-badge">${typeLabels[this.question.type]}</span>
+          <span class="question-type-badge">${typeLabels[this.question.type] || this.question.type}</span>
         </div>
       </div>
     `;
@@ -151,7 +152,6 @@ export class QuestionCard {
   renderKeywordsFeedback() {
     if (!this.isReview || this.question.type !== 'open_ended') return '';
 
-    const { matchKeywords } = require('../utils/helpers.js');
     const { matched, missing } = matchKeywords(this.userAnswer || '', this.question.expected_keywords);
 
     if (matched.length === 0 && missing.length === 0) return '';
@@ -183,35 +183,41 @@ export class QuestionCard {
 
     const container = this.element;
 
-    // Use event delegation for better reliability
-    container.addEventListener('click', (e) => {
-      const optionItem = e.target.closest('.option-item');
-      if (!optionItem) return;
+    // Delegated listeners on the container survive innerHTML re-renders;
+    // bind them only once per element.
+    if (!this._containerBound) {
+      this._containerBound = true;
 
-      const index = parseInt(optionItem.dataset.index, 10);
-      if (isNaN(index)) return;
+      // Use event delegation for better reliability
+      container.addEventListener('click', (e) => {
+        const optionItem = e.target.closest('.option-item');
+        if (!optionItem) return;
 
-      if (this.question.type === 'multiple_choice') {
-        this.onAnswerChange(this.question.id, index);
-      } else if (this.question.type === 'multiple_select') {
-        const current = Array.isArray(this.userAnswer) ? [...this.userAnswer] : [];
-        const newAnswer = current.includes(index)
-          ? current.filter(i => i !== index)
-          : [...current, index];
-        this.onAnswerChange(this.question.id, newAnswer);
-      }
-    });
+        const index = parseInt(optionItem.dataset.index, 10);
+        if (isNaN(index)) return;
 
-    // Keyboard support
-    container.addEventListener('keydown', (e) => {
-      const optionItem = e.target.closest('.option-item');
-      if (!optionItem) return;
+        if (this.question.type === 'multiple_choice') {
+          this.onAnswerChange(this.question.id, index);
+        } else if (this.question.type === 'multiple_select') {
+          const current = Array.isArray(this.userAnswer) ? [...this.userAnswer] : [];
+          const newAnswer = current.includes(index)
+            ? current.filter(i => i !== index)
+            : [...current, index];
+          this.onAnswerChange(this.question.id, newAnswer);
+        }
+      });
 
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        optionItem.click();
-      }
-    });
+      // Keyboard support
+      container.addEventListener('keydown', (e) => {
+        const optionItem = e.target.closest('.option-item');
+        if (!optionItem) return;
+
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          optionItem.click();
+        }
+      });
+    }
 
     if (this.question.type === 'open_ended') {
       const textarea = container.querySelector(`#answer-${this.question.id}`);
@@ -229,15 +235,16 @@ export class QuestionCard {
     this.showFeedback = options.showFeedback || false;
     this.isReview = options.isReview || false;
 
-    const oldElement = this.element;
-    const newElement = this.render();
-    if (oldElement && oldElement.parentElement) {
-      oldElement.outerHTML = newElement.outerHTML;
-      this.element = oldElement.parentElement.querySelector(`[data-question-id="${this.question.id}"]`);
-    } else {
-      this.element = newElement;
-    }
-    // Re-bind events after DOM replacement
+    // Open-ended: the textarea already reflects what the user typed;
+    // re-rendering would destroy focus and caret position.
+    if (this.question.type === 'open_ended' && !this.isReview) return;
+
+    const header = this.renderHeader();
+    const content = this.renderContent();
+    const feedback = (this.showFeedback || this.isReview) ? this.renderFeedback() : '';
+
+    this.element.innerHTML = `${header}${content}${feedback}`;
+    // Container delegation listeners persist; only re-bind the textarea.
     this.bindEvents();
   }
 

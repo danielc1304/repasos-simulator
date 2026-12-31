@@ -37,8 +37,13 @@ async function promptQuestion(quiz, index) {
     let optNum = 1;
     while (true) {
       const opt = await question(`  Option ${optNum}: `);
-      if (!opt && options.length >= 2) break;
-      if (opt) { options.push(opt); optNum++; }
+      if (!opt) {
+        if (options.length >= 2) break;
+        console.log('  Need at least 2 options — enter more options.');
+        continue;
+      }
+      options.push(opt);
+      optNum++;
     }
 
     if (type === 'multiple_choice') {
@@ -72,23 +77,29 @@ async function promptQuestion(quiz, index) {
 
 async function main() {
   const args = process.argv.slice(2);
-  const interactive = args.includes('--interactive') || args.includes('-i');
-  const outputIdx = args.indexOf('--output');
-  const outputPath = outputIdx !== -1 ? args[outputIdx + 1] : 'public/quizzes/quiz.json';
 
-  let title = args.find(a => !a.startsWith('-')) || await question('Quiz title: ');
+  const outputIdx = args.findIndex(a => a === '--output' || a === '-o');
+  const outputPath = outputIdx !== -1 && args[outputIdx + 1] && !args[outputIdx + 1].startsWith('-')
+    ? args[outputIdx + 1]
+    : 'public/quizzes/quiz.json';
+
+  // Positional title: skip flags and the value belonging to --output
+  const positional = args.filter((a, i) =>
+    !a.startsWith('-') && !(outputIdx !== -1 && i === outputIdx + 1)
+  );
+
+  const title = positional[0] || await question('Quiz title: ');
   const description = await question('Description (optional): ');
 
   const quiz = createQuiz(title, description);
 
-  if (interactive || !args.find(a => !a.startsWith('-'))) {
-    let addMore = true;
-    let qIndex = 0;
-    while (addMore) {
-      await promptQuestion(quiz, qIndex++);
-      const cont = await question('\nAdd another question? (Y/n): ');
-      addMore = !cont || cont.toLowerCase() === 'y';
-    }
+  // Always prompt for questions: an empty quiz fails validation anyway
+  let addMore = true;
+  let qIndex = 0;
+  while (addMore) {
+    await promptQuestion(quiz, qIndex++);
+    const cont = await question('\nAdd another question? (Y/n): ');
+    addMore = !cont || cont.toLowerCase() === 'y';
   }
 
   const { valid, errors } = validateQuiz(quiz);

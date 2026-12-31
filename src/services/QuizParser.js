@@ -1,7 +1,7 @@
 /**
  * Quiz Parser Service - Handles quiz validation and normalization
  */
-import { validateQuiz, generateId, deepClone } from '../utils/helpers.js';
+import { validateQuiz, deepClone, parseQuizFile } from '../utils/helpers.js';
 
 export class QuizParser {
   static parse(rawQuiz) {
@@ -30,10 +30,8 @@ export class QuizParser {
     return quiz;
   }
 
-  static async loadFromFile(file) {
-    const { parseQuizFile } = await import('../utils/helpers.js');
-    const rawQuiz = await parseQuizFile(file);
-    return this.parse(rawQuiz);
+  static loadFromFile(file) {
+    return parseQuizFile(file).then(rawQuiz => this.parse(rawQuiz));
   }
 
   static async loadFromUrl(url) {

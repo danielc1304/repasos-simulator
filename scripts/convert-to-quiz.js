@@ -24,8 +24,11 @@ function parseMarkdown(content) {
       continue;
     }
 
-    // Description (first paragraph after title)
-    if (quiz.title && !quiz.description && line && !line.startsWith('#') && !line.startsWith('##')) {
+    // Description (first paragraph after title, before any question).
+    // Skip structured lines (**Q:**, options, etc.) so they never become
+    // the description when the file has no intro paragraph.
+    if (quiz.title && !quiz.description && !currentQuestion &&
+        line && !line.startsWith('#') && !line.startsWith('**') && !line.startsWith('- ')) {
       quiz.description = line;
       continue;
     }

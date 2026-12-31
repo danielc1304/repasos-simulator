@@ -1,9 +1,7 @@
 /**
  * Results View Component - Shows quiz results with detailed review
  */
-import { createToast } from '../utils/helpers.js';
 import { ScoringService } from '../services/ScoringService.js';
-import { StorageService } from '../services/StorageService.js';
 import { QuestionCard } from './QuestionCard.js';
 
 export class ResultsView {

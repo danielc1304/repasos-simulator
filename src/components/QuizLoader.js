@@ -51,7 +51,9 @@ export class QuizLoader {
       dropZone.addEventListener(event, (e) => {
         e.preventDefault();
         e.stopPropagation();
-        this.dragCounter++;
+        // Only count dragenter: dragover fires repeatedly and would
+        // inflate the counter so dragleave never resets the class.
+        if (event === 'dragenter') this.dragCounter++;
         dropZone.classList.add('drag-over');
       });
     });
@@ -87,12 +89,16 @@ export class QuizLoader {
     }
 
     try {
-      createToast('Cargando quiz...', 'info', 0); // Persistent until next toast
-      const quiz = await QuizParser.loadFromFile(file);
-      StorageService.saveQuiz(quiz);
-      StorageService.clearQuiz(); // Clear previous progress
-      createToast(`Quiz "${quiz.title}" cargado correctamente`, 'success');
-      this.onQuizLoad(quiz);
+      const loadingToast = createToast('Cargando quiz...', 'info', 0);
+      try {
+        const quiz = await QuizParser.loadFromFile(file);
+        StorageService.clearProgress(); // Clear previous progress/answers
+        StorageService.saveQuiz(quiz);
+        createToast(`Quiz "${quiz.title}" cargado correctamente`, 'success');
+        this.onQuizLoad(quiz);
+      } finally {
+        loadingToast.remove();
+      }
     } catch (err) {
       createToast(`Error: ${err.message}`, 'error');
       console.error(err);

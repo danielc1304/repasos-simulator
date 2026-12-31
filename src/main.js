@@ -161,37 +161,49 @@ function renderResultsMode() {
 // EVENT HANDLERS
 // ========================================
 
-function onQuizLoaded(quiz) {
+function onQuizLoaded(quiz, options = {}) {
+  const restore = options.restore === true;
+
   State.quiz = quiz;
   State.questions = quiz.questions;
   State.settings = StorageService.loadSettings();
 
-  // Apply shuffle questions if enabled
-  if (State.settings.shuffleQuestions) {
-    State.questions = shuffleArray(State.questions);
-  }
+  if (!restore) {
+    // Apply shuffle questions if enabled
+    if (State.settings.shuffleQuestions) {
+      State.questions = shuffleArray(State.questions);
+    }
 
-  // Apply shuffle options if enabled (preserves correct answer)
-  if (State.settings.shuffleOptions) {
-    State.questions = State.questions.map(q => {
-      if (q.type === 'multiple_choice' || q.type === 'multiple_select') {
-        const { options, correct } = shuffleQuestionOptions(q);
-        return { ...q, options, correct };
-      }
-      return q;
-    });
-  }
+    // Apply shuffle options if enabled (preserves correct answer)
+    if (State.settings.shuffleOptions) {
+      State.questions = State.questions.map(q => {
+        if (q.type === 'multiple_choice' || q.type === 'multiple_select') {
+          const { options: shuffledOptions, correct } = shuffleQuestionOptions(q);
+          return { ...q, options: shuffledOptions, correct };
+        }
+        return q;
+      });
+    }
 
-  // Load saved progress
-  const savedProgress = StorageService.loadProgress();
-  const savedAnswers = StorageService.loadAnswers();
+    // Persist the quiz in its (possibly shuffled) order so a page reload
+    // restores the exact same layout and the saved answers stay valid.
+    StorageService.saveQuiz({ ...quiz, questions: State.questions });
 
-  if (savedProgress && savedProgress.totalQuestions === State.questions.length) {
-    State.currentIndex = savedProgress.currentQuestionIndex;
-    State.answers = savedAnswers;
-  } else {
     State.currentIndex = 0;
     State.answers = {};
+  } else {
+    // Restoring from localStorage: the saved quiz already has the order
+    // from the previous session, so don't reshuffle (answers would break).
+    const savedProgress = StorageService.loadProgress();
+    const savedAnswers = StorageService.loadAnswers();
+
+    if (savedProgress && savedProgress.totalQuestions === State.questions.length) {
+      State.currentIndex = savedProgress.currentQuestionIndex;
+      State.answers = savedAnswers || {};
+    } else {
+      State.currentIndex = 0;
+      State.answers = {};
+    }
   }
 
   State.mode = 'quiz';
@@ -261,7 +273,7 @@ function finishQuiz() {
 function restartQuiz() {
   State.currentIndex = 0;
   State.answers = {};
-  StorageService.clearQuiz();
+  StorageService.clearProgress(); // Keep the quiz saved; only reset progress
   State.mode = 'quiz';
   renderQuizMode();
 }
@@ -359,11 +371,24 @@ function init() {
   State.settings = StorageService.loadSettings();
   
   initializeLayout();
-  renderLoadingMode();
+
+  // Restore the last quiz if one was saved (persistence)
+  const savedQuiz = StorageService.loadQuiz();
+  if (savedQuiz && Array.isArray(savedQuiz.questions) && savedQuiz.questions.length > 0) {
+    onQuizLoaded(savedQuiz, { restore: true });
+  } else {
+    renderLoadingMode();
+  }
 
   // Keyboard navigation
   document.addEventListener('keydown', (e) => {
     if (State.mode !== 'quiz') return;
+
+    // Never hijack keys while typing in a textarea/input, or when an
+    // option is focused (QuestionCard handles Enter/Space there).
+    const tag = e.target.tagName;
+    if (tag === 'TEXTAREA' || tag === 'INPUT') return;
+    if (e.target.closest && e.target.closest('.option-item')) return;
 
     // Left/Right arrows for navigation
     if (e.key === 'ArrowLeft' && State.currentIndex > 0) {
@@ -380,13 +405,31 @@ function init() {
       renderQuizMode();
     }
     // Enter to submit on last question
-    else if (e.key === 'Enter' && State.currentIndex === State.questions.length - 1 && e.target.tagName !== 'TEXTAREA') {
+    else if (e.key === 'Enter' && State.currentIndex === State.questions.length - 1) {
       if (!hasAnsweredCurrentQuestion()) {
         createToast('Por favor selecciona una respuesta antes de finalizar', 'warning');
         return;
       }
       e.preventDefault();
       finishQuiz();
+    }
+    // Number keys 1-9 select/toggle options
+    else if (/^[1-9]$/.test(e.key)) {
+      const question = State.questions[State.currentIndex];
+      if (!question || !Array.isArray(question.options)) return;
+      const idx = parseInt(e.key, 10) - 1;
+      if (idx >= question.options.length) return;
+      e.preventDefault();
+
+      if (question.type === 'multiple_choice') {
+        onAnswerChange(question.id, idx);
+      } else if (question.type === 'multiple_select') {
+        const current = Array.isArray(State.answers[question.id]) ? State.answers[question.id] : [];
+        const next = current.includes(idx)
+          ? current.filter(i => i !== idx)
+          : [...current, idx];
+        onAnswerChange(question.id, next);
+      }
     }
   });
 
