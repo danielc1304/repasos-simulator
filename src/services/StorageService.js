@@ -67,9 +67,7 @@ export class StorageService {
       shuffleQuestions: false,
       shuffleOptions: false,
       showExplanationImmediately: false,
-      mode: 'evaluation', // 'evaluation' | 'study'
-      timerEnabled: false,
-      timerDuration: 0
+      mode: 'evaluation' // 'evaluation' | 'study'
     };
     // Merge so settings saved by older versions still get the new keys
     return { ...defaults, ...storage.get(STORAGE_KEYS.SETTINGS, {}) };
