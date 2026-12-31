@@ -96,7 +96,7 @@ npm run preview  # Preview del build
 |--------|-----|------------|
 | `multiple_choice` | Radio buttons | Índice único en `correct` |
 | `multiple_select` | Checkboxes | Array de índices en `correct` |
-| `open_ended` | Textarea | Match de `expected_keywords` (≥60% = correcto) |
+| `open_ended` | Textarea | Match de `expected_keywords` (≥50% = correcto) |
 
 ## Deploy a GitHub Pages
 

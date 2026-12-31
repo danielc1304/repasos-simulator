@@ -81,7 +81,7 @@ node scripts/create-quiz.js --interactive
 }
 ```
 
-**Scoring**: ≥60% keywords matched = correct, partial credit proportional.
+**Scoring**: ≥50% keywords matched = correct, partial credit proportional.
 
 ## Validation Rules
 

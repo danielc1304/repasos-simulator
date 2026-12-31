@@ -71,8 +71,8 @@ export class ScoringService {
     const matchedCount = matched.length;
     const ratio = totalKeywords > 0 ? matchedCount / totalKeywords : 0;
 
-    // Consider "correct" if matched >= 60% of keywords
-    const correct = ratio >= 0.6;
+    // Consider "correct" if matched >= 50% of keywords
+    const correct = ratio >= 0.5;
 
     return {
       correct,

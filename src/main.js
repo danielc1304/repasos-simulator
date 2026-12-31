@@ -164,19 +164,19 @@ function renderResultsMode() {
 function onQuizLoaded(quiz, options = {}) {
   const restore = options.restore === true;
 
-  State.quiz = quiz;
-  State.questions = quiz.questions;
   State.settings = StorageService.loadSettings();
+
+  let questions = quiz.questions;
 
   if (!restore) {
     // Apply shuffle questions if enabled
     if (State.settings.shuffleQuestions) {
-      State.questions = shuffleArray(State.questions);
+      questions = shuffleArray(questions);
     }
 
     // Apply shuffle options if enabled (preserves correct answer)
     if (State.settings.shuffleOptions) {
-      State.questions = State.questions.map(q => {
+      questions = questions.map(q => {
         if (q.type === 'multiple_choice' || q.type === 'multiple_select') {
           const { options: shuffledOptions, correct } = shuffleQuestionOptions(q);
           return { ...q, options: shuffledOptions, correct };
@@ -184,10 +184,18 @@ function onQuizLoaded(quiz, options = {}) {
         return q;
       });
     }
+  }
 
+  // Single source of truth: quiz and questions must stay in sync so that
+  // rendering, grading (ScoringService) and review all use the same
+  // (possibly shuffled) options and correct indices.
+  State.quiz = { ...quiz, questions };
+  State.questions = questions;
+
+  if (!restore) {
     // Persist the quiz in its (possibly shuffled) order so a page reload
     // restores the exact same layout and the saved answers stay valid.
-    StorageService.saveQuiz({ ...quiz, questions: State.questions });
+    StorageService.saveQuiz(State.quiz);
 
     State.currentIndex = 0;
     State.answers = {};
@@ -197,7 +205,7 @@ function onQuizLoaded(quiz, options = {}) {
     const savedProgress = StorageService.loadProgress();
     const savedAnswers = StorageService.loadAnswers();
 
-    if (savedProgress && savedProgress.totalQuestions === State.questions.length) {
+    if (savedProgress && savedProgress.totalQuestions === questions.length) {
       State.currentIndex = savedProgress.currentQuestionIndex;
       State.answers = savedAnswers || {};
     } else {
