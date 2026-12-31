@@ -147,6 +147,21 @@ Description here.
 **Points:** 3
 ```
 
+## Structured Outputs for LLM Generation
+
+To generate quizzes with an LLM without format hallucinations:
+
+1. Use `quiz.schema.json` (repo root) as the `format`/`response_format` schema in your runtime (Ollama, OpenAI structured outputs, LM Studio, llama.cpp via GBNF).
+2. For runtimes that don't support `allOf`/`$ref`, use the flat variant documented in `docs/structured-outputs.md`.
+3. For quizzes with 100+ questions, generate in batches of 20-30 questions (batch-prefixed ids like `a1`, `b1`, ...), then merge:
+
+```bash
+npm run quiz:merge -- --output public/quizzes/grande.json lote-a.json lote-b.json lote-c.json
+npm run quiz:validate -- public/quizzes/grande.json
+```
+
+The merge script renumbers ids automatically so batches never collide. Full guide: `docs/structured-outputs.md`.
+
 ## Best Practices for Exam Prep
 
 1. **One concept per question** — test specific knowledge

@@ -10,7 +10,8 @@
     "quiz:create": "node scripts/create-quiz.js",
     "quiz:create:interactive": "node scripts/create-quiz.js --interactive",
     "quiz:validate": "node scripts/validate-quiz.js",
-    "quiz:convert": "node scripts/convert-to-quiz.js"
+    "quiz:convert": "node scripts/convert-to-quiz.js",
+    "quiz:merge": "node scripts/merge-quizzes.js"
   },
   "devDependencies": {
     "vite": "^5.4.0"

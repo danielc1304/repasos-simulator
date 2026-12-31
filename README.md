@@ -21,6 +21,9 @@ repasos-simulator/
 ├── index.html                 # Entry point
 ├── package.json
 ├── vite.config.js
+├── quiz.schema.json           # JSON Schema para structured outputs (LLM)
+├── docs/
+│   └── structured-outputs.md  # Guía: generar quizzes con LLM sin alucinar
 ├── public/
 │   ├── favicon.svg
 │   └── quizzes/               # Tus quizzes .json aquí
@@ -123,9 +126,12 @@ npm run quiz:create:interactive                          # Crear un quiz paso a 
 npm run quiz:validate -- public/quizzes/mi-quiz.json     # Validar un JSON existente
 npm run quiz:convert -- --from md --input apuntes.md --output public/quizzes/mi-quiz.json
 npm run quiz:convert -- --from csv --input datos.csv --output public/quizzes/mi-quiz.json
+npm run quiz:merge -- --output public/quizzes/grande.json lote-a.json lote-b.json lote-c.json
 ```
 
 Ejemplos de entrada: `sample-quiz.md` y `sample-quiz.csv` (raíz del repo).
+
+**Quizzes grandes (+100 preguntas) con LLM**: usa `quiz.schema.json` como structured output y genera por lotes de 20-30 preguntas; luego fusiona con `quiz:merge` y valida con `quiz:validate`. Guía completa en [`docs/structured-outputs.md`](docs/structured-outputs.md).
 
 ## Configuración (Settings)
 

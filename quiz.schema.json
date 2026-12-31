@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/danielc1304/repasos-simulator/quiz.schema.json",
+  "title": "Repasos Quiz",
+  "description": "Esquema JSON para archivos de quiz del Repasos Simulator. Pásalo como 'structured output' / 'format' a tu LLM (Ollama, OpenAI, LM Studio, llama.cpp vía GBNF) para generar quizzes válidos sin alucinar el formato. Validación final: npm run quiz:validate.",
+  "type": "object",
+  "required": ["title", "questions"],
+  "additionalProperties": false,
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Título del quiz"
+    },
+    "description": {
+      "type": "string",
+      "description": "Descripción opcional del quiz"
+    },
+    "questions": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Lista de preguntas. El id de cada pregunta debe ser único.",
+      "items": { "$ref": "#/$defs/question" }
+    }
+  },
+  "$defs": {
+    "question": {
+      "type": "object",
+      "required": ["id", "type", "question"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Identificador único dentro del quiz, ej. q1, q2, ..."
+        },
+        "type": {
+          "enum": ["multiple_choice", "multiple_select", "open_ended"],
+          "description": "Tipo de pregunta"
+        },
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Texto de la pregunta"
+        },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Obligatorio para multiple_choice y multiple_select (mínimo 2 opciones)"
+        },
+        "correct": {
+          "description": "multiple_choice: índice entero de la opción correcta. multiple_select: array no vacío de índices. No usar en open_ended.",
+          "type": ["integer", "array", "null"],
+          "items": { "type": "integer", "minimum": 0 }
+        },
+        "expected_keywords": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Obligatorio para open_ended (mínimo 1 palabra clave). No usar en choice/select."
+        },
+        "explanation": {
+          "type": "string",
+          "description": "Explicación mostrada en la revisión (opcional)"
+        },
+        "points": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "Puntos de la pregunta (opcional, default 1)"
+        }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "multiple_choice" } } },
+          "then": {
+            "required": ["options", "correct"],
+            "properties": {
+              "correct": { "type": "integer", "minimum": 0 }
+            }
+          }
+        },
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "multiple_select" } } },
+          "then": {
+            "required": ["options", "correct"],
+            "properties": {
+              "correct": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "integer", "minimum": 0 }
+              }
+            }
+          }
+        },
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "open_ended" } } },
+          "then": {
+            "required": ["expected_keywords"]
+          }
+        }
+      ]
+    }
+  }
+}
