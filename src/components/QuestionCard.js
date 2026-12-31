@@ -222,11 +222,18 @@ export class QuestionCard {
     if (this.question.type === 'open_ended') {
       const textarea = container.querySelector(`#answer-${this.question.id}`);
       if (textarea) {
-        textarea.addEventListener('input', debounce(() => {
+        this._textareaFlush = debounce(() => {
           this.onAnswerChange(this.question.id, textarea.value);
-        }, 300));
+        }, 300);
+        textarea.addEventListener('input', this._textareaFlush);
       }
     }
+  }
+
+  // Immediately commit any pending (debounced) textarea answer, so pressing
+  // "Finalizar"/"Siguiente" right after typing doesn't lose the answer.
+  flushPendingAnswer() {
+    this._textareaFlush?.flush?.();
   }
 
   update(question, userAnswer, options = {}) {
@@ -260,11 +267,22 @@ export class QuestionCard {
   }
 }
 
-// Simple debounce for local use
+// Simple debounce for local use, with a flush() helper
 function debounce(fn, delay) {
-  let timeoutId;
-  return (...args) => {
-    clearTimeout(timeoutId);
-    timeoutId = setTimeout(() => fn(...args), delay);
+  let timeoutId = null;
+  const debounced = (...args) => {
+    if (timeoutId) clearTimeout(timeoutId);
+    timeoutId = setTimeout(() => {
+      timeoutId = null;
+      fn(...args);
+    }, delay);
   };
+  debounced.flush = () => {
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+      timeoutId = null;
+      fn();
+    }
+  };
+  return debounced;
 }

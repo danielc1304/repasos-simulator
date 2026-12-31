@@ -25,7 +25,8 @@ repasos-simulator/
 │   ├── favicon.svg
 │   └── quizzes/               # Tus quizzes .json aquí
 │       ├── gcp-associate-cloud-engineer.json
-│       └── primaria-basico.json   # Examen de prueba (nivel primaria)
+│       ├── primaria-basico.json   # Examen de prueba (nivel primaria)
+│       └── prueba-10-preguntas.json  # Quiz de ejemplo (10 preguntas)
 ├── src/
 │   ├── main.js                # App entry, state, routing
 │   ├── styles/

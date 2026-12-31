@@ -71,13 +71,15 @@ export class ScoringService {
     const matchedCount = matched.length;
     const ratio = totalKeywords > 0 ? matchedCount / totalKeywords : 0;
 
-    // Consider "correct" if matched >= 50% of keywords
+    // Consider "correct" if matched >= 50% of keywords (pass threshold)
     const correct = ratio >= 0.5;
 
     return {
       correct,
       partial: ratio,
-      points: Math.round(question.points * ratio),
+      // Correct answers get full points; incorrect ones keep proportional
+      // partial credit (consistent with multiple_select behavior).
+      points: correct ? question.points : Math.round(question.points * ratio),
       details: {
         userAnswer: userAnswer || '',
         matched,

@@ -161,6 +161,29 @@ function renderResultsMode() {
 // EVENT HANDLERS
 // ========================================
 
+// Apply question/option shuffles according to the current settings.
+// shuffleQuestionOptions keeps the correct answer consistent with the
+// new option order, so grading stays correct after a shuffle.
+function applyShuffles(questions) {
+  let out = questions;
+
+  if (State.settings.shuffleQuestions) {
+    out = shuffleArray(out);
+  }
+
+  if (State.settings.shuffleOptions) {
+    out = out.map(q => {
+      if (q.type === 'multiple_choice' || q.type === 'multiple_select') {
+        const { options: shuffledOptions, correct } = shuffleQuestionOptions(q);
+        return { ...q, options: shuffledOptions, correct };
+      }
+      return q;
+    });
+  }
+
+  return out;
+}
+
 function onQuizLoaded(quiz, options = {}) {
   const restore = options.restore === true;
 
@@ -169,21 +192,7 @@ function onQuizLoaded(quiz, options = {}) {
   let questions = quiz.questions;
 
   if (!restore) {
-    // Apply shuffle questions if enabled
-    if (State.settings.shuffleQuestions) {
-      questions = shuffleArray(questions);
-    }
-
-    // Apply shuffle options if enabled (preserves correct answer)
-    if (State.settings.shuffleOptions) {
-      questions = questions.map(q => {
-        if (q.type === 'multiple_choice' || q.type === 'multiple_select') {
-          const { options: shuffledOptions, correct } = shuffleQuestionOptions(q);
-          return { ...q, options: shuffledOptions, correct };
-        }
-        return q;
-      });
-    }
+    questions = applyShuffles(questions);
   }
 
   // Single source of truth: quiz and questions must stay in sync so that
@@ -259,6 +268,7 @@ function bindNavEvents(nav) {
   });
 
   nav.querySelector('#btnNext')?.addEventListener('click', () => {
+    State.components.questionCard?.flushPendingAnswer?.();
     if (!hasAnsweredCurrentQuestion()) {
       createToast('Por favor selecciona una respuesta antes de continuar', 'warning');
       return;
@@ -273,15 +283,25 @@ function bindNavEvents(nav) {
 }
 
 function finishQuiz() {
+  State.components.questionCard?.flushPendingAnswer?.();
   State.scoredResult = ScoringService.scoreQuiz(State.quiz, State.answers);
   State.mode = 'results';
   renderResultsMode();
 }
 
 function restartQuiz() {
+  if (!State.quiz) return;
+
+  // Re-randomize the order on every retry (when shuffles are enabled),
+  // keeping correct answers consistent with the new option order.
+  const questions = applyShuffles(State.quiz.questions);
+  State.quiz = { ...State.quiz, questions };
+  State.questions = questions;
+  StorageService.saveQuiz(State.quiz);
+
   State.currentIndex = 0;
   State.answers = {};
-  StorageService.clearProgress(); // Keep the quiz saved; only reset progress
+  StorageService.clearProgress();
   State.mode = 'quiz';
   renderQuizMode();
 }
@@ -350,13 +370,13 @@ function renderHeaderControls() {
   container.querySelector('#shuffleQuestionsToggle')?.addEventListener('change', (e) => {
     State.settings.shuffleQuestions = e.target.checked;
     StorageService.saveSettings(State.settings);
-    createToast(e.target.checked ? 'Shuffle preguntas activado (se aplica al cargar quiz)' : 'Shuffle preguntas desactivado', 'info');
+    createToast(e.target.checked ? 'Shuffle preguntas activado (se aplica al cargar o reiniciar el quiz)' : 'Shuffle preguntas desactivado', 'info');
   });
 
   container.querySelector('#shuffleOptionsToggle')?.addEventListener('change', (e) => {
     State.settings.shuffleOptions = e.target.checked;
     StorageService.saveSettings(State.settings);
-    createToast(e.target.checked ? 'Shuffle opciones activado (se aplica al cargar quiz)' : 'Shuffle opciones desactivado', 'info');
+    createToast(e.target.checked ? 'Shuffle opciones activado (se aplica al cargar o reiniciar el quiz)' : 'Shuffle opciones desactivado', 'info');
   });
 }
 
@@ -405,6 +425,7 @@ function init() {
       renderQuizMode();
     } else if (e.key === 'ArrowRight' && State.currentIndex < State.questions.length - 1) {
       e.preventDefault();
+      State.components.questionCard?.flushPendingAnswer?.();
       if (!hasAnsweredCurrentQuestion()) {
         createToast('Por favor selecciona una respuesta antes de continuar', 'warning');
         return;
@@ -414,11 +435,12 @@ function init() {
     }
     // Enter to submit on last question
     else if (e.key === 'Enter' && State.currentIndex === State.questions.length - 1) {
+      e.preventDefault();
+      State.components.questionCard?.flushPendingAnswer?.();
       if (!hasAnsweredCurrentQuestion()) {
         createToast('Por favor selecciona una respuesta antes de finalizar', 'warning');
         return;
       }
-      e.preventDefault();
       finishQuiz();
     }
     // Number keys 1-9 select/toggle options
