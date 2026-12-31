@@ -1,0 +1,76 @@
+{
+  "title": "Repaso Básico — Nivel Primaria",
+  "description": "Examen de prueba con preguntas muy básicas para probar el simulador.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "multiple_choice",
+      "question": "¿Cuánto es 2 + 2?",
+      "options": ["3", "4", "5", "6"],
+      "correct": 1,
+      "explanation": "2 + 2 = 4.",
+      "points": 1
+    },
+    {
+      "id": "q2",
+      "type": "multiple_choice",
+      "question": "¿Cuál es la capital de Colombia?",
+      "options": ["Calí", "Bogotá", "Medellín", "Cartagena"],
+      "correct": 1,
+      "explanation": "Bogotá es la capital de Colombia.",
+      "points": 1
+    },
+    {
+      "id": "q3",
+      "type": "multiple_choice",
+      "question": "¿Cuántos lados tiene un triángulo?",
+      "options": ["2", "3", "4", "5"],
+      "correct": 1,
+      "explanation": "Un triángulo tiene 3 lados.",
+      "points": 1
+    },
+    {
+      "id": "q4",
+      "type": "multiple_select",
+      "question": "¿Cuáles de estos son planetas del sistema solar?",
+      "options": ["Marte", "Sirio", "Júpiter", "Alpha Centauri"],
+      "correct": [0, 2],
+      "explanation": "Marte y Júpiter son planetas. Sirio y Alpha Centauri son estrellas.",
+      "points": 2
+    },
+    {
+      "id": "q5",
+      "type": "multiple_select",
+      "question": "¿Cuáles son colores primarios?",
+      "options": ["Rojo", "Verde", "Azul", "Amarillo", "Café"],
+      "correct": [0, 2, 3],
+      "explanation": "Los colores primarios son rojo, azul y amarillo.",
+      "points": 2
+    },
+    {
+      "id": "q6",
+      "type": "open_ended",
+      "question": "¿Por qué sale el Sol por el este?",
+      "expected_keywords": ["este", "rotación", "tierra"],
+      "explanation": "La Tierra rota de oeste a este, por eso el Sol parece salir por el este.",
+      "points": 2
+    },
+    {
+      "id": "q7",
+      "type": "open_ended",
+      "question": "Nombra tres frutas.",
+      "expected_keywords": ["manzana", "banana", "naranja"],
+      "explanation": "Ejemplos: manzana, banana, naranja, pera, uva...",
+      "points": 2
+    },
+    {
+      "id": "q8",
+      "type": "multiple_choice",
+      "question": "¿Qué animal ladra?",
+      "options": ["Gato", "Perro", "Vaca", "Pollito"],
+      "correct": 1,
+      "explanation": "El perro ladra.",
+      "points": 1
+    }
+  ]
+}

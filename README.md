@@ -6,10 +6,11 @@ Simulador de exámenes ligero para repaso de certificaciones. Construido con **V
 
 - ✅ **Tipos de pregunta**: Selección única, múltiple selección, respuesta abierta
 - ✅ **Drag & drop** de archivos `.json` para cargar quizzes
-- ✅ **Feedback inmediato** (modo estudio) o al final
+- ✅ **Dos modos**: 📝 Evaluación (feedback al final) o 📚 Repaso (explicación inmediata)
+- ✅ **Shuffle**: aleatoriza el orden de las preguntas y de las opciones de cada una
 - ✅ **Revisión detallada**: explicaciones, palabras clave encontradas/faltantes
-- ✅ **Persistencia local**: progreso guardado en `localStorage`
-- ✅ **Keyboard navigation**: ←/→ para navegar, Enter para finalizar
+- ✅ **Persistencia local**: el quiz y tu progreso se guardan en `localStorage`
+- ✅ **Keyboard navigation**: ←/→ para navegar, 1-9 para seleccionar, Enter para finalizar
 - ✅ **Responsive**: funciona en móvil y desktop
 - ✅ **GitHub Pages ready**: `npm run build` → sube carpeta `dist/`
 
@@ -23,7 +24,8 @@ repasos-simulator/
 ├── public/
 │   ├── favicon.svg
 │   └── quizzes/               # Tus quizzes .json aquí
-│       └── gcp-associate-cloud-engineer.json
+│       ├── gcp-associate-cloud-engineer.json
+│       └── primaria-basico.json   # Examen de prueba (nivel primaria)
 ├── src/
 │   ├── main.js                # App entry, state, routing
 │   ├── styles/
@@ -98,9 +100,11 @@ npm run preview  # Preview del build
 
 ## Deploy a GitHub Pages
 
-1. `npm run build` → genera carpeta `dist/`
-2. En repo GitHub: Settings → Pages → Source: "Deploy from branch" → `gh-pages` branch / `dist` folder
-3. O usa `gh-pages` package: `npx gh-pages -d dist`
+El repo incluye un workflow de GitHub Actions (`.github/workflows/deploy.yml`): cada push a `master` construye la app y publica `dist/` automáticamente.
+
+- URL del sitio: `https://danielc1304.github.io/repasos-simulator/`
+- Deploy manual: Actions → "Deploy to GitHub Pages" → Run workflow
+- Local: `npm run build` genera `dist/`; `npm run preview` lo sirve
 
 ## Atajos de teclado (modo quiz)
 
@@ -108,8 +112,19 @@ npm run preview  # Preview del build
 |-------|--------|
 | `←` / `→` | Pregunta anterior/siguiente |
 | `Enter` (última pregunta) | Finalizar examen |
-| `1-9` | Seleccionar opción (multiple_choice) |
+| `1-9` | Seleccionar opción (toggle en múltiple selección) |
 | `Espacio` | Toggle checkbox (multiple_select) |
+
+## Scripts CLI para quizzes
+
+```bash
+npm run quiz:create:interactive                          # Crear un quiz paso a paso en la terminal
+npm run quiz:validate -- public/quizzes/mi-quiz.json     # Validar un JSON existente
+npm run quiz:convert -- --from md --input apuntes.md --output public/quizzes/mi-quiz.json
+npm run quiz:convert -- --from csv --input datos.csv --output public/quizzes/mi-quiz.json
+```
+
+Ejemplos de entrada: `sample-quiz.md` y `sample-quiz.csv` (raíz del repo).
 
 ## Configuración (Settings)
 
@@ -117,12 +132,14 @@ Se guarda en `localStorage` bajo `repasos_settings`:
 
 ```json
 {
+  "mode": "evaluation",
   "shuffleQuestions": false,
-  "showExplanationImmediately": false,
-  "timerEnabled": false,
-  "timerDuration": 0
+  "shuffleOptions": false,
+  "showExplanationImmediately": false
 }
 ```
+
+El toggle de modo controla `showExplanationImmediately`: 📚 Repaso lo activa (explicación apenas respondes), 📝 Evaluación la desactiva (feedback al final). El shuffle se aplica al cargar el quiz.
 
 ## Extender
 
