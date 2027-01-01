@@ -3,6 +3,7 @@
  */
 import { ScoringService } from '../services/ScoringService.js';
 import { QuestionCard } from './QuestionCard.js';
+import { escapeHtml } from '../utils/helpers.js';
 
 export class ResultsView {
   constructor(quiz, answers, onRestart, onLoadNew) {
@@ -27,8 +28,8 @@ export class ResultsView {
 
     return `
       <div class="results-header">
-        <h1 style="font-size: 1.5rem; margin-bottom: 0.5rem;">${this.quiz.title}</h1>
-        <p class="text-muted">${this.quiz.description || ''}</p>
+        <h1 style="font-size: 1.5rem; margin-bottom: 0.5rem;">${escapeHtml(this.quiz.title)}</h1>
+        <p class="text-muted">${escapeHtml(this.quiz.description || '')}</p>
         <div class="results-score">${percentage}%</div>
         <div class="mt-2" style="font-size: 1rem;">
           <span class="${passed ? 'summary-correct' : 'summary-incorrect'}" style="font-weight: 600;">
@@ -94,11 +95,11 @@ export class ResultsView {
     const cardHtml = questionCard.render().outerHTML;
 
     return `
-      <article class="question-review" data-question-id="${question.id}">
+      <article class="question-review" data-question-id="${escapeHtml(question.id)}">
         <div class="question-review-header">
           <div class="review-status ${statusClass}" aria-label="${statusClass}">${statusText}</div>
-          <h3 style="flex: 1; font-size: 1rem;">${this.escapeHtml(question.question)}</h3>
-          <span class="review-type-badge">${typeLabels[question.type]}</span>
+          <h3 style="flex: 1; font-size: 1rem;">${escapeHtml(question.question)}</h3>
+          <span class="review-type-badge">${escapeHtml(typeLabels[question.type] || question.type)}</span>
         </div>
         ${cardHtml}
       </article>
@@ -113,12 +114,6 @@ export class ResultsView {
     this.element.querySelector('#btnNewQuiz')?.addEventListener('click', () => {
       this.onLoadNew();
     });
-  }
-
-  escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
   }
 
   destroy() {

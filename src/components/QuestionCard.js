@@ -1,7 +1,7 @@
 /**
  * Question Card Component - Renders a single question with appropriate input
  */
-import { matchKeywords } from '../utils/helpers.js';
+import { matchKeywords, escapeHtml } from '../utils/helpers.js';
 
 export class QuestionCard {
   constructor(question, userAnswer, onAnswerChange, options = {}) {
@@ -39,8 +39,8 @@ export class QuestionCard {
       <div class="question-header">
         <div class="question-number">${this.question._index || ''}</div>
         <div style="flex: 1;">
-          <p class="question-text">${this.escapeHtml(this.question.question)}</p>
-          <span class="question-type-badge">${typeLabels[this.question.type] || this.question.type}</span>
+          <p class="question-text">${escapeHtml(this.question.question)}</p>
+          <span class="question-type-badge">${escapeHtml(typeLabels[this.question.type] || this.question.type)}</span>
         </div>
       </div>
     `;
@@ -65,7 +65,7 @@ export class QuestionCard {
         ${this.question.options.map((option, index) => `
           <label class="option-item ${this.getOptionClass('multiple_choice', index)}" data-index="${index}" tabindex="0" role="radio" aria-checked="${this.userAnswer === index}">
             <span class="option-radio" aria-hidden="true"></span>
-            <span class="option-text">${this.escapeHtml(option)}</span>
+            <span class="option-text">${escapeHtml(option)}</span>
             ${this.renderOptionFeedback('multiple_choice', index)}
           </label>
         `).join('')}
@@ -81,7 +81,7 @@ export class QuestionCard {
           return `
             <label class="option-item ${this.getOptionClass('multiple_select', index)}" data-index="${index}" tabindex="0" role="checkbox" aria-checked="${selected}">
               <span class="option-checkbox" aria-hidden="true"></span>
-              <span class="option-text">${this.escapeHtml(option)}</span>
+              <span class="option-text">${escapeHtml(option)}</span>
               ${this.renderOptionFeedback('multiple_select', index)}
             </label>
           `;
@@ -96,11 +96,11 @@ export class QuestionCard {
       <div class="form-group">
         <textarea
           class="textarea open-ended-textarea"
-          id="answer-${this.question.id}"
+          id="answer-${escapeHtml(this.question.id)}"
           placeholder="Escribe tu respuesta aquí..."
           aria-label="Tu respuesta"
           ${this.isReview ? 'readonly' : ''}
-        >${this.escapeHtml(value)}</textarea>
+        >${escapeHtml(value)}</textarea>
         ${this.renderKeywordsFeedback()}
       </div>
     `;
@@ -160,8 +160,8 @@ export class QuestionCard {
       <div class="explanation-box" style="margin-top: 1rem;">
         <div class="explanation-title">🔍 Palabras clave:</div>
         <div class="keywords-list">
-          ${matched.map(k => `<span class="keyword-tag found">${this.escapeHtml(k)} ✓</span>`).join('')}
-          ${missing.map(k => `<span class="keyword-tag missing">${this.escapeHtml(k)} ✗</span>`).join('')}
+          ${matched.map(k => `<span class="keyword-tag found">${escapeHtml(k)} ✓</span>`).join('')}
+          ${missing.map(k => `<span class="keyword-tag missing">${escapeHtml(k)} ✗</span>`).join('')}
         </div>
       </div>
     `;
@@ -173,7 +173,7 @@ export class QuestionCard {
     return `
       <div class="explanation-box">
         <div class="explanation-title">💡 Explicación:</div>
-        <div class="explanation-content">${this.escapeHtml(this.question.explanation)}</div>
+        <div class="explanation-content">${escapeHtml(this.question.explanation)}</div>
       </div>
     `;
   }
@@ -220,7 +220,7 @@ export class QuestionCard {
     }
 
     if (this.question.type === 'open_ended') {
-      const textarea = container.querySelector(`#answer-${this.question.id}`);
+      const textarea = container.querySelector('.open-ended-textarea');
       if (textarea) {
         this._textareaFlush = debounce(() => {
           this.onAnswerChange(this.question.id, textarea.value);
@@ -253,12 +253,6 @@ export class QuestionCard {
     this.element.innerHTML = `${header}${content}${feedback}`;
     // Container delegation listeners persist; only re-bind the textarea.
     this.bindEvents();
-  }
-
-  escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
   }
 
   destroy() {

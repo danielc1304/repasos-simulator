@@ -17,6 +17,19 @@ export function deepClone(obj) {
 }
 
 /**
+ * Escape HTML special characters for safe interpolation in text nodes and quoted attributes
+ */
+export function escapeHtml(value) {
+  if (value === null || value === undefined) return '';
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
  * Debounce function
  */
 export function debounce(fn, delay) {
