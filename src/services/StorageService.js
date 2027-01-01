@@ -1,7 +1,7 @@
 /**
  * Storage Service - Handles localStorage persistence
  */
-import { storage } from '../utils/helpers.js';
+import { storage, createSafeMap, isPlainObject } from '../utils/helpers.js';
 
 const STORAGE_KEYS = {
   CURRENT_QUIZ: 'repasos_current_quiz',
@@ -13,7 +13,7 @@ const STORAGE_KEYS = {
 
 export class StorageService {
   static saveQuiz(quiz) {
-    storage.set(STORAGE_KEYS.CURRENT_QUIZ, quiz);
+    return storage.set(STORAGE_KEYS.CURRENT_QUIZ, quiz);
   }
 
   static loadQuiz() {
@@ -31,45 +31,54 @@ export class StorageService {
   }
 
   static saveProgress(currentQuestionIndex, totalQuestions) {
-    storage.set(STORAGE_KEYS.QUIZ_PROGRESS, { currentQuestionIndex, totalQuestions, timestamp: Date.now() });
+    return storage.set(STORAGE_KEYS.QUIZ_PROGRESS, {
+      currentQuestionIndex,
+      totalQuestions,
+      timestamp: Date.now()
+    });
   }
 
   static loadProgress() {
-    return storage.get(STORAGE_KEYS.QUIZ_PROGRESS);
+    const progress = storage.get(STORAGE_KEYS.QUIZ_PROGRESS);
+    return isPlainObject(progress) ? progress : null;
   }
 
   static saveAnswers(answers) {
-    storage.set(STORAGE_KEYS.QUIZ_ANSWERS, answers);
+    return storage.set(STORAGE_KEYS.QUIZ_ANSWERS, answers);
   }
 
   static loadAnswers() {
-    return storage.get(STORAGE_KEYS.QUIZ_ANSWERS, {});
+    return createSafeMap(storage.get(STORAGE_KEYS.QUIZ_ANSWERS, null));
   }
 
   static saveResult(result) {
-    const history = storage.get(STORAGE_KEYS.QUIZ_HISTORY, []);
+    const loaded = storage.get(STORAGE_KEYS.QUIZ_HISTORY, []);
+    const history = Array.isArray(loaded) ? loaded : [];
     history.unshift({ ...result, timestamp: Date.now() });
     // Keep only last 50 results
-    storage.set(STORAGE_KEYS.QUIZ_HISTORY, history.slice(0, 50));
+    return storage.set(STORAGE_KEYS.QUIZ_HISTORY, history.slice(0, 50));
   }
 
   static loadHistory() {
-    return storage.get(STORAGE_KEYS.QUIZ_HISTORY, []);
+    const history = storage.get(STORAGE_KEYS.QUIZ_HISTORY, []);
+    return Array.isArray(history) ? history : [];
   }
 
   static saveSettings(settings) {
-    const current = storage.get(STORAGE_KEYS.SETTINGS, {});
-    storage.set(STORAGE_KEYS.SETTINGS, { ...current, ...settings });
+    const current = this.loadSettings();
+    return storage.set(STORAGE_KEYS.SETTINGS, { ...current, ...settings });
   }
 
   static loadSettings() {
-    const defaults = {
-      shuffleQuestions: false,
-      shuffleOptions: false,
-      showExplanationImmediately: false,
-      mode: 'evaluation' // 'evaluation' | 'study'
+    const raw = storage.get(STORAGE_KEYS.SETTINGS, {});
+    const saved = isPlainObject(raw) ? raw : {};
+    const mode = saved.mode === 'study' ? 'study' : 'evaluation';
+
+    return {
+      shuffleQuestions: saved.shuffleQuestions === true,
+      shuffleOptions: saved.shuffleOptions === true,
+      showExplanationImmediately: mode === 'study',
+      mode
     };
-    // Merge so settings saved by older versions still get the new keys
-    return { ...defaults, ...storage.get(STORAGE_KEYS.SETTINGS, {}) };
   }
 }

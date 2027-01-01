@@ -9,27 +9,28 @@ export class ProgressBar {
     this.element = null;
   }
 
-  render() {
-    this.element = document.createElement('div');
-    this.element.className = 'panel';
-    this.element.innerHTML = this.renderHtml();
-    return this.element;
+  getPercent() {
+    if (this.totalQuestions <= 0) return 0;
+    return Math.round(((this.currentIndex + 1) / this.totalQuestions) * 100);
   }
 
-  renderHtml() {
-    const progressPercent = this.totalQuestions > 0
-      ? Math.round(((this.currentIndex + 1) / this.totalQuestions) * 100)
-      : 0;
-
-    return `
-      <div class="progress-bar" role="progressbar" aria-valuenow="${progressPercent}" aria-valuemin="0" aria-valuemax="100" aria-label="Progreso del quiz">
-        <div class="progress-fill" style="width: ${progressPercent}%"></div>
+  render() {
+    this.element = document.createElement('div');
+    this.element.className = 'panel progress-panel';
+    this.element.innerHTML = `
+      <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Progreso del quiz">
+        <div class="progress-fill"></div>
       </div>
-      <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--color-text-muted);">
-        <span>Pregunta ${this.currentIndex + 1} de ${this.totalQuestions}</span>
-        <span>${this.answeredCount}/${this.totalQuestions} respondidas</span>
+      <div class="progress-stats">
+        <span class="progress-position"></span>
+        <span class="progress-stats-right">
+          <span class="progress-answered"></span>
+          <span class="progress-percent"></span>
+        </span>
       </div>
     `;
+    this.update(this.totalQuestions, this.currentIndex, this.answeredCount);
+    return this.element;
   }
 
   update(totalQuestions, currentIndex, answeredCount) {
@@ -37,19 +38,22 @@ export class ProgressBar {
     this.currentIndex = currentIndex;
     this.answeredCount = answeredCount;
 
-    if (this.element) {
-      const progressPercent = this.totalQuestions > 0
-        ? Math.round(((this.currentIndex + 1) / this.totalQuestions) * 100)
-        : 0;
+    if (!this.element) return;
 
-      const fill = this.element.querySelector('.progress-fill');
-      const labels = this.element.querySelectorAll('span');
+    const progressPercent = this.getPercent();
+    const fill = this.element.querySelector('.progress-fill');
+    const bar = this.element.querySelector('.progress-bar');
+    const positionEl = this.element.querySelector('.progress-position');
+    const answeredEl = this.element.querySelector('.progress-answered');
+    const percentEl = this.element.querySelector('.progress-percent');
 
-      if (fill) fill.style.width = `${progressPercent}%`;
-      if (labels[0]) labels[0].textContent = `Pregunta ${this.currentIndex + 1} de ${this.totalQuestions}`;
-      if (labels[1]) labels[1].textContent = `${this.answeredCount}/${this.totalQuestions} respondidas`;
-
-      this.element.querySelector('.progress-bar').setAttribute('aria-valuenow', progressPercent);
+    if (fill) fill.style.width = `${progressPercent}%`;
+    if (positionEl) positionEl.textContent = `Pregunta ${this.currentIndex + 1} de ${this.totalQuestions}`;
+    if (answeredEl) answeredEl.textContent = `${this.answeredCount}/${this.totalQuestions} respondidas`;
+    if (percentEl) percentEl.textContent = `${progressPercent}%`;
+    if (bar) {
+      bar.setAttribute('aria-valuenow', String(progressPercent));
+      bar.setAttribute('aria-valuetext', `Pregunta ${this.currentIndex + 1} de ${this.totalQuestions} (${progressPercent}%)`);
     }
   }
 

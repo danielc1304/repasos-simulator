@@ -4,7 +4,7 @@
  * Usage: node scripts/validate-quiz.js <quiz-file.json>
  */
 
-import { validateQuiz } from './quiz-lib.js';
+import { validateQuiz, getQuizStats } from './quiz-lib.js';
 import { readFile } from 'fs/promises';
 import { resolve } from 'path';
 
@@ -24,12 +24,11 @@ async function main() {
     const { valid, errors } = validateQuiz(quiz);
 
     if (valid) {
+      const stats = getQuizStats(quiz);
       console.log(`✅ ${filePath} is valid`);
       console.log(`   Title: ${quiz.title}`);
-      console.log(`   Questions: ${quiz.questions.length}`);
-      const byType = {};
-      quiz.questions.forEach(q => byType[q.type] = (byType[q.type] || 0) + 1);
-      console.log(`   Types: ${Object.entries(byType).map(([k,v]) => `${k}:${v}`).join(', ')}`);
+      console.log(`   Questions: ${stats.totalQuestions} | Points: ${stats.totalPoints}`);
+      console.log(`   Types: ${Object.entries(stats.byType).map(([k, v]) => `${k}:${v}`).join(', ')}`);
       process.exit(0);
     } else {
       console.log(`❌ ${filePath} has validation errors:`);

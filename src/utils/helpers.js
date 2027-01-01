@@ -2,6 +2,18 @@
  * Utility functions for Repasos Simulator
  */
 
+export const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+export const MAX_QUIZ_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+
+const MAX_TOASTS = 4;
+
+const TOAST_ICONS = {
+  success: '<svg class="toast-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="m6.5 10.2 2.3 2.3 4.7-5"/></svg>',
+  error: '<svg class="toast-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="m7.2 7.2 5.6 5.6M12.8 7.2l-5.6 5.6"/></svg>',
+  warning: '<svg class="toast-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5 18 17H2L10 2.5Z"/><path d="M10 8v4M10 14.5h.01"/></svg>',
+  info: '<svg class="toast-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 9.5v4.5M10 6.5h.01"/></svg>'
+};
+
 /**
  * Generates a unique ID
  */
@@ -14,6 +26,53 @@ export function generateId() {
  */
 export function deepClone(obj) {
   return JSON.parse(JSON.stringify(obj));
+}
+
+/**
+ * Check if a value is a plain non-null, non-array object
+ */
+export function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * Create a null-prototype dictionary copying only safe own properties
+ */
+export function createSafeMap(entriesObj = null) {
+  const map = Object.create(null);
+  if (isPlainObject(entriesObj)) {
+    for (const key of Object.keys(entriesObj)) {
+      if (!FORBIDDEN_KEYS.has(key)) {
+        map[key] = entriesObj[key];
+      }
+    }
+  }
+  return map;
+}
+
+/**
+ * Safely read an own property without walking the prototype chain
+ */
+export function getOwn(obj, key) {
+  if (!obj || typeof obj !== 'object') return undefined;
+  return Object.prototype.hasOwnProperty.call(obj, key) ? obj[key] : undefined;
+}
+
+/**
+ * Single source of truth determining whether a question has a valid answer
+ */
+export function isQuestionAnswered(question, answer) {
+  if (!question || answer === undefined || answer === null) return false;
+  switch (question.type) {
+    case 'multiple_choice':
+      return Number.isInteger(answer) && answer >= 0;
+    case 'multiple_select':
+      return Array.isArray(answer) && answer.length > 0;
+    case 'open_ended':
+      return typeof answer === 'string' && answer.trim().length > 0;
+    default:
+      return false;
+  }
 }
 
 /**
@@ -63,7 +122,7 @@ export function shuffleArray(array) {
 
 /**
  * Shuffle question options while preserving correct answer indices
- * Returns { shuffledOptions, newCorrectIndexOrArray }
+ * Returns { options, correct }
  */
 export function shuffleQuestionOptions(question) {
   if (!question.options || question.options.length < 2) {
@@ -74,7 +133,7 @@ export function shuffleQuestionOptions(question) {
   const shuffledIndices = shuffleArray([...indices]);
 
   // Map old index -> new index
-  const indexMap = {};
+  const indexMap = Object.create(null);
   shuffledIndices.forEach((oldIdx, newIdx) => {
     indexMap[oldIdx] = newIdx;
   });
@@ -99,48 +158,105 @@ export function shuffleQuestionOptions(question) {
 export function validateQuiz(quiz) {
   const errors = [];
 
-  if (!quiz.title || typeof quiz.title !== 'string') {
-    errors.push('Quiz must have a title (string)');
+  if (!isPlainObject(quiz)) {
+    return { valid: false, errors: ['Quiz must be a JSON object'] };
   }
 
-  if (!quiz.questions || !Array.isArray(quiz.questions) || quiz.questions.length === 0) {
+  if (typeof quiz.title !== 'string' || quiz.title.trim().length === 0) {
+    errors.push('Quiz must have a non-empty title (string)');
+  }
+
+  if (quiz.description !== undefined && quiz.description !== null && typeof quiz.description !== 'string') {
+    errors.push('Quiz description must be a string');
+  }
+
+  if (!Array.isArray(quiz.questions) || quiz.questions.length === 0) {
     errors.push('Quiz must have at least one question');
   } else {
+    const seenIds = new Set();
+
     quiz.questions.forEach((q, index) => {
-      if (!q.id) errors.push(`Question ${index + 1}: missing id`);
-      if (!q.type || !['multiple_choice', 'multiple_select', 'open_ended'].includes(q.type)) {
-        errors.push(`Question ${q.id || index + 1}: invalid type (must be multiple_choice, multiple_select, or open_ended)`);
+      if (!isPlainObject(q)) {
+        errors.push(`Question ${index + 1}: must be an object`);
+        return;
       }
-      if (!q.question || typeof q.question !== 'string') {
-        errors.push(`Question ${q.id || index + 1}: missing question text`);
+
+      const label = typeof q.id === 'string' && q.id.trim() ? q.id : String(index + 1);
+
+      if (typeof q.id !== 'string' || q.id.trim().length === 0) {
+        errors.push(`Question ${index + 1}: missing or invalid id (non-empty string required)`);
+      } else if (FORBIDDEN_KEYS.has(q.id)) {
+        errors.push(`Question ${index + 1}: reserved id "${q.id}" is not allowed`);
+      } else if (seenIds.has(q.id)) {
+        errors.push(`Question ${label}: duplicate id`);
+      } else {
+        seenIds.add(q.id);
+      }
+
+      if (!q.type || !['multiple_choice', 'multiple_select', 'open_ended'].includes(q.type)) {
+        errors.push(`Question ${label}: invalid type (must be multiple_choice, multiple_select, or open_ended)`);
+      }
+
+      if (typeof q.question !== 'string' || q.question.trim().length === 0) {
+        errors.push(`Question ${label}: missing or empty question text`);
+      }
+
+      if (q.explanation !== undefined && q.explanation !== null && typeof q.explanation !== 'string') {
+        errors.push(`Question ${label}: explanation must be a string`);
+      }
+
+      if (q.points !== undefined && q.points !== null) {
+        if (typeof q.points !== 'number' || !Number.isFinite(q.points) || q.points <= 0) {
+          errors.push(`Question ${label}: points must be a positive finite number`);
+        }
+      }
+
+      if (q.type === 'multiple_choice' || q.type === 'multiple_select') {
+        if (!Array.isArray(q.options) || q.options.length < 2) {
+          errors.push(`Question ${label}: ${q.type} needs at least 2 options`);
+        } else {
+          q.options.forEach((opt, optIdx) => {
+            if (typeof opt !== 'string' || opt.trim().length === 0) {
+              errors.push(`Question ${label}: option ${optIdx + 1} must be a non-empty string`);
+            }
+          });
+        }
       }
 
       if (q.type === 'multiple_choice') {
-        if (!Array.isArray(q.options) || q.options.length < 2) {
-          errors.push(`Question ${q.id}: multiple_choice needs at least 2 options`);
-        }
-        if (typeof q.correct !== 'number' || q.correct < 0 || q.correct >= (q.options?.length || 0)) {
-          errors.push(`Question ${q.id}: correct index out of bounds`);
+        const optionCount = Array.isArray(q.options) ? q.options.length : 0;
+        if (!Number.isInteger(q.correct) || q.correct < 0 || q.correct >= optionCount) {
+          errors.push(`Question ${label}: correct must be a valid integer index`);
         }
       }
 
       if (q.type === 'multiple_select') {
-        if (!Array.isArray(q.options) || q.options.length < 2) {
-          errors.push(`Question ${q.id}: multiple_select needs at least 2 options`);
-        }
+        const optionCount = Array.isArray(q.options) ? q.options.length : 0;
         if (!Array.isArray(q.correct) || q.correct.length === 0) {
-          errors.push(`Question ${q.id}: multiple_select needs correct array with at least one index`);
+          errors.push(`Question ${label}: multiple_select needs correct array with at least one index`);
+        } else {
+          const seenCorrect = new Set();
+          q.correct.forEach(idx => {
+            if (!Number.isInteger(idx) || idx < 0 || idx >= optionCount) {
+              errors.push(`Question ${label}: correct index ${idx} out of bounds or not an integer`);
+            } else if (seenCorrect.has(idx)) {
+              errors.push(`Question ${label}: duplicate correct index ${idx}`);
+            } else {
+              seenCorrect.add(idx);
+            }
+          });
         }
-        q.correct?.forEach(idx => {
-          if (typeof idx !== 'number' || idx < 0 || idx >= (q.options?.length || 0)) {
-            errors.push(`Question ${q.id}: correct index ${idx} out of bounds`);
-          }
-        });
       }
 
       if (q.type === 'open_ended') {
         if (!Array.isArray(q.expected_keywords) || q.expected_keywords.length === 0) {
-          errors.push(`Question ${q.id}: open_ended needs expected_keywords array`);
+          errors.push(`Question ${label}: open_ended needs expected_keywords array`);
+        } else {
+          q.expected_keywords.forEach((kw, kwIdx) => {
+            if (typeof kw !== 'string' || kw.trim().length === 0) {
+              errors.push(`Question ${label}: expected_keywords[${kwIdx}] must be a non-empty string`);
+            }
+          });
         }
       }
     });
@@ -149,30 +265,75 @@ export function validateQuiz(quiz) {
   return { valid: errors.length === 0, errors };
 }
 
+function normalizeText(value) {
+  return String(value)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+function tokenizeWords(normalizedText) {
+  return normalizedText.match(/[\p{L}\p{N}]+/gu) || [];
+}
+
+function singleWordMatches(answerWords, answerWordSet, normKw) {
+  if (answerWordSet.has(normKw)) return true;
+  if (normKw.length < 4) return false;
+
+  return answerWords.some(word => {
+    if (word.length < 4) return false;
+    if (!word.startsWith(normKw) && !normKw.startsWith(word)) return false;
+    const ratio = Math.min(word.length, normKw.length) / Math.max(word.length, normKw.length);
+    return ratio >= 0.7;
+  });
+}
+
 /**
- * Simple keyword matching for open-ended questions
+ * Accent-insensitive, Unicode-aware keyword matching for open-ended questions
  */
 export function matchKeywords(answer, expectedKeywords) {
-  if (!answer || !expectedKeywords?.length) return { matched: [], missing: expectedKeywords || [] };
+  if (!Array.isArray(expectedKeywords) || expectedKeywords.length === 0) {
+    return { matched: [], missing: [] };
+  }
+  if (typeof answer !== 'string' || !answer.trim()) {
+    return { matched: [], missing: [...expectedKeywords] };
+  }
 
-  const normalizedAnswer = answer.toLowerCase();
+  const normalizedAnswer = normalizeText(answer);
+  const answerWords = tokenizeWords(normalizedAnswer);
+  const answerWordSet = new Set(answerWords);
+
   const matched = [];
   const missing = [];
 
   expectedKeywords.forEach(keyword => {
-    const normalizedKeyword = keyword.toLowerCase();
-    // Check for partial match (keyword contained in answer)
-    if (normalizedAnswer.includes(normalizedKeyword)) {
-      matched.push(keyword);
-    } else {
-      // Also check word boundaries for better matching
-      const words = normalizedAnswer.split(/\W+/);
-      if (words.some(w => w.includes(normalizedKeyword) || normalizedKeyword.includes(w))) {
-        matched.push(keyword);
-      } else {
-        missing.push(keyword);
-      }
+    if (typeof keyword !== 'string') {
+      missing.push(keyword);
+      return;
     }
+
+    const normKw = normalizeText(keyword).trim();
+    if (!normKw) {
+      missing.push(keyword);
+      return;
+    }
+
+    const kwTokens = tokenizeWords(normKw);
+    const isMultiToken = /\s/.test(normKw) || kwTokens.length > 1 || /[^\p{L}\p{N}]/u.test(normKw);
+
+    let found = false;
+    if (isMultiToken) {
+      if (normalizedAnswer.includes(normKw)) {
+        found = true;
+      } else if (kwTokens.length > 0) {
+        found = kwTokens.every(token => singleWordMatches(answerWords, answerWordSet, token));
+      }
+    } else if (kwTokens.length === 1) {
+      found = singleWordMatches(answerWords, answerWordSet, kwTokens[0]);
+    }
+
+    if (found) matched.push(keyword);
+    else missing.push(keyword);
   });
 
   return { matched, missing };
@@ -219,28 +380,82 @@ export const storage = {
 };
 
 /**
+ * Dismiss a toast smoothly, or immediately when no animations are running
+ */
+function dismissToast(toast) {
+  if (!toast || toast.dataset.dismissing === 'true') return;
+  toast.dataset.dismissing = 'true';
+
+  if (toast._autoCloseTimer) {
+    clearTimeout(toast._autoCloseTimer);
+    toast._autoCloseTimer = null;
+  }
+
+  toast.classList.add('is-leaving');
+  const animations = typeof toast.getAnimations === 'function' ? toast.getAnimations() : [];
+  if (animations.length === 0) {
+    toast.remove();
+    return;
+  }
+
+  let removed = false;
+  const finish = () => {
+    if (removed) return;
+    removed = true;
+    toast.remove();
+  };
+
+  toast.addEventListener('animationend', finish, { once: true });
+  setTimeout(finish, 300);
+}
+
+/**
  * Create a toast notification element
  */
-export function createToast(message, type = 'info', duration = 3000) {
+export function createToast(message, type = 'info', duration = 3500) {
+  const safeType = Object.prototype.hasOwnProperty.call(TOAST_ICONS, type) ? type : 'info';
   const container = getOrCreateToastContainer();
+
+  // Keep active toasts bounded so rapid actions never flood the viewport
+  const activeToasts = Array.from(container.querySelectorAll('.toast:not([data-dismissing="true"])'));
+  if (activeToasts.length >= MAX_TOASTS) {
+    dismissToast(activeToasts[0]);
+  }
+
   const toast = document.createElement('div');
-  toast.className = `toast ${type}`;
+  toast.className = `toast ${safeType}`;
+  if (safeType === 'error') {
+    toast.setAttribute('role', 'alert');
+    toast.setAttribute('aria-live', 'assertive');
+  } else {
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', 'polite');
+  }
+
+  const iconWrapper = document.createElement('span');
+  iconWrapper.className = 'toast-icon-wrap';
+  iconWrapper.innerHTML = TOAST_ICONS[safeType];
+  toast.appendChild(iconWrapper);
 
   const span = document.createElement('span');
+  span.className = 'toast-message';
   span.textContent = message; // textContent: never inject HTML from quiz data
   toast.appendChild(span);
 
   const closeBtn = document.createElement('button');
-  closeBtn.className = 'btn btn-ghost btn-sm';
-  closeBtn.setAttribute('aria-label', 'Cerrar');
-  closeBtn.textContent = '✕';
-  closeBtn.addEventListener('click', () => toast.remove());
+  closeBtn.type = 'button';
+  closeBtn.className = 'btn btn-ghost btn-icon toast-close';
+  closeBtn.setAttribute('aria-label', 'Cerrar notificación');
+  closeBtn.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+  closeBtn.addEventListener('click', () => dismissToast(toast));
   toast.appendChild(closeBtn);
+
+  toast.dismiss = () => dismissToast(toast);
 
   container.appendChild(toast);
 
   if (duration > 0) {
-    setTimeout(() => toast.remove(), duration);
+    toast._autoCloseTimer = setTimeout(() => dismissToast(toast), duration);
   }
 
   return toast;
@@ -251,16 +466,29 @@ function getOrCreateToastContainer() {
   if (!container) {
     container = document.createElement('div');
     container.className = 'toast-container';
+    container.setAttribute('role', 'region');
+    container.setAttribute('aria-label', 'Notificaciones');
     document.body.appendChild(container);
   }
   return container;
 }
 
 /**
- * Parse file as JSON
+ * Parse file as JSON with size limit protection
  */
 export function parseQuizFile(file) {
   return new Promise((resolve, reject) => {
+    if (!file) {
+      reject(new Error('No se seleccionó ningún archivo'));
+      return;
+    }
+
+    if (file.size > MAX_QUIZ_FILE_BYTES) {
+      const maxMb = Math.round(MAX_QUIZ_FILE_BYTES / (1024 * 1024));
+      reject(new Error(`El archivo supera el tamaño máximo permitido (${maxMb} MB)`));
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = (e) => {
       try {

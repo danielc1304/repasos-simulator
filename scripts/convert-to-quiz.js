@@ -4,16 +4,22 @@
  * Usage: node scripts/convert-to-quiz.js --from md|csv --input file --output file
  */
 
-import { createQuiz, addQuestion, validateQuiz } from './quiz-lib.js';
-import { readFile, writeFile } from 'fs/promises';
-import { resolve } from 'path';
+import { validateQuestion, validateQuiz } from './quiz-lib.js';
+import { readFile, writeFile, mkdir } from 'fs/promises';
+import { dirname, resolve } from 'path';
 
 function parseMarkdown(content) {
-  const lines = content.split('\n');
+  const lines = content.split(/\r?\n/);
   const quiz = { title: '', description: '', questions: [] };
   let currentQuestion = null;
   let inOptions = false;
-  let optionPrefix = '';
+
+  const pushCurrent = () => {
+    if (!currentQuestion) return;
+    const { question } = validateQuestion(currentQuestion);
+    quiz.questions.push(question || currentQuestion);
+    currentQuestion = null;
+  };
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();
@@ -25,10 +31,15 @@ function parseMarkdown(content) {
     }
 
     // Description (first paragraph after title, before any question).
-    // Skip structured lines (**Q:**, options, etc.) so they never become
-    // the description when the file has no intro paragraph.
-    if (quiz.title && !quiz.description && !currentQuestion &&
-        line && !line.startsWith('#') && !line.startsWith('**') && !line.startsWith('- ')) {
+    if (
+      quiz.title &&
+      !quiz.description &&
+      !currentQuestion &&
+      line &&
+      !line.startsWith('#') &&
+      !line.startsWith('**') &&
+      !line.startsWith('- ')
+    ) {
       quiz.description = line;
       continue;
     }
@@ -36,26 +47,38 @@ function parseMarkdown(content) {
     // Question header: ## Question N (type)
     const qMatch = line.match(/^##\s+.*?\((multiple_choice|multiple_select|open_ended)\)$/i);
     if (qMatch) {
-      if (currentQuestion) quiz.questions.push(currentQuestion);
+      pushCurrent();
+      const type = qMatch[1].toLowerCase();
       currentQuestion = {
         id: `q${quiz.questions.length + 1}`,
-        type: qMatch[1].toLowerCase(),
+        type,
         question: '',
-        options: [],
-        correct: [],
-        expected_keywords: [],
         explanation: '',
         points: 1
       };
+      if (type === 'multiple_choice') {
+        currentQuestion.options = [];
+        currentQuestion.correct = undefined;
+      } else if (type === 'multiple_select') {
+        currentQuestion.options = [];
+        currentQuestion.correct = [];
+      } else {
+        currentQuestion.expected_keywords = [];
+      }
       inOptions = false;
       continue;
     }
 
     if (!currentQuestion) continue;
 
+    // Reset options list when encountering another structured field header
+    if (/^\*\*[^*]+:\*\*/.test(line) && !line.startsWith('**Options:**')) {
+      inOptions = false;
+    }
+
     // Question text
     if (line.startsWith('**Q:**') || line.startsWith('**Question:**')) {
-      currentQuestion.question = line.replace(/^\*\*Q:\*\*/, '').replace(/^\*\*Question:\*\*/, '').trim();
+      currentQuestion.question = line.replace(/^\*\*(?:Q|Question):\*\*/, '').trim();
       continue;
     }
 
@@ -68,14 +91,16 @@ function parseMarkdown(content) {
     // Option lines: - Text ✓ or - Text
     if (inOptions && line.startsWith('- ')) {
       const optText = line.slice(2).trim();
-      const isCorrect = optText.endsWith('✓') || optText.endsWith('☑') || optText.endsWith('[x]');
-      const cleanText = optText.replace(/✓|☑|\[x\]/gi, '').trim();
+      const isCorrect = /(?:✓|☑|\[x\])$/i.test(optText);
+      const cleanText = optText.replace(/\s*(?:✓|☑|\[x\])\s*$/i, '').trim();
+      if (!Array.isArray(currentQuestion.options)) currentQuestion.options = [];
       currentQuestion.options.push(cleanText);
       if (isCorrect) {
+        const optionIndex = currentQuestion.options.length - 1;
         if (currentQuestion.type === 'multiple_choice') {
-          currentQuestion.correct = currentQuestion.options.length - 1;
-        } else {
-          currentQuestion.correct.push(currentQuestion.options.length - 1);
+          currentQuestion.correct = optionIndex;
+        } else if (Array.isArray(currentQuestion.correct)) {
+          currentQuestion.correct.push(optionIndex);
         }
       }
       continue;
@@ -83,7 +108,11 @@ function parseMarkdown(content) {
 
     // Keywords
     if (line.startsWith('**Keywords:**')) {
-      currentQuestion.expected_keywords = line.replace('**Keywords:**', '').split(',').map(s => s.trim()).filter(Boolean);
+      currentQuestion.expected_keywords = line
+        .replace('**Keywords:**', '')
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
       continue;
     }
 
@@ -95,41 +124,51 @@ function parseMarkdown(content) {
 
     // Points
     if (line.startsWith('**Points:**')) {
-      currentQuestion.points = parseInt(line.replace('**Points:**', '').trim(), 10) || 1;
+      const parsedPoints = Number(line.replace('**Points:**', '').trim());
+      currentQuestion.points = Number.isFinite(parsedPoints) && parsedPoints > 0 ? parsedPoints : NaN;
       continue;
     }
   }
 
-  if (currentQuestion) quiz.questions.push(currentQuestion);
+  pushCurrent();
   return quiz;
 }
 
+function parseStrictInt(value) {
+  const trimmed = String(value ?? '').trim();
+  if (!/^-?\d+$/.test(trimmed)) return NaN;
+  return Number.parseInt(trimmed, 10);
+}
+
 function parseCSV(content) {
-  const lines = content.trim().split('\n');
+  const lines = content
+    .split(/\r?\n/)
+    .filter(line => line.trim().length > 0);
   if (lines.length < 2) throw new Error('CSV must have header + at least one row');
 
-  const headers = lines[0].split(',').map(h => h.trim());
+  const headers = parseCSVLine(lines[0]).map(h => h.trim());
   const quiz = { title: 'Imported Quiz', description: '', questions: [] };
 
   for (let i = 1; i < lines.length; i++) {
     const values = parseCSVLine(lines[i]);
-    if (values.length < headers.length) continue;
+    if (values.every(v => v.trim() === '')) continue;
 
-    const row = {};
-    headers.forEach((h, idx) => row[h] = values[idx]);
+    const row = Object.create(null);
+    headers.forEach((h, idx) => {
+      if (h) row[h] = (values[idx] ?? '').trim();
+    });
 
     const q = {
-      id: row.id || `q${i}`,
+      id: row.id || `q${quiz.questions.length + 1}`,
       type: row.type || 'multiple_choice',
       question: row.question || '',
       explanation: row.explanation || '',
-      points: parseInt(row.points, 10) || 1
+      points: row.points ? (Number.isFinite(Number(row.points)) ? Number(row.points) : NaN) : 1
     };
 
     if (q.type === 'multiple_choice' || q.type === 'multiple_select') {
-      // Options are in columns option1, option2, ... or options (semicolon separated)
       if (row.options) {
-        q.options = row.options.split(';').map(s => s.trim());
+        q.options = row.options.split(';').map(s => s.trim()).filter(Boolean);
       } else {
         q.options = [];
         let optNum = 1;
@@ -140,12 +179,18 @@ function parseCSV(content) {
       }
 
       if (q.type === 'multiple_choice') {
-        q.correct = parseInt(row.correct, 10) || 0;
+        q.correct = parseStrictInt(row.correct);
       } else {
-        q.correct = (row.correct || '').split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
+        q.correct = (row.correct || '')
+          .split(',')
+          .map(s => parseStrictInt(s))
+          .filter(n => !Number.isNaN(n));
       }
     } else if (q.type === 'open_ended') {
-      q.expected_keywords = (row.keywords || row.expected_keywords || '').split(',').map(s => s.trim()).filter(Boolean);
+      q.expected_keywords = (row.keywords || row.expected_keywords || '')
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
     }
 
     quiz.questions.push(q);
@@ -185,14 +230,22 @@ async function main() {
   const inputIdx = args.indexOf('--input');
   const outputIdx = args.indexOf('--output');
 
-  if (fromIdx === -1 || inputIdx === -1 || outputIdx === -1) {
+  const getFlagValue = (idx) => {
+    if (idx === -1 || !args[idx + 1] || args[idx + 1].startsWith('-')) return null;
+    return args[idx + 1];
+  };
+
+  const format = getFlagValue(fromIdx);
+  const inputArg = getFlagValue(inputIdx);
+  const outputArg = getFlagValue(outputIdx);
+
+  if (!format || !inputArg || !outputArg) {
     console.error('Usage: node convert-to-quiz.js --from md|csv --input file --output file');
     process.exit(1);
   }
 
-  const format = args[fromIdx + 1];
-  const inputPath = resolve(process.cwd(), args[inputIdx + 1]);
-  const outputPath = resolve(process.cwd(), args[outputIdx + 1]);
+  const inputPath = resolve(process.cwd(), inputArg);
+  const outputPath = resolve(process.cwd(), outputArg);
 
   try {
     const content = await readFile(inputPath, 'utf-8');
@@ -213,7 +266,8 @@ async function main() {
       process.exit(1);
     }
 
-    await writeFile(outputPath, JSON.stringify(quiz, null, 2));
+    await mkdir(dirname(outputPath), { recursive: true });
+    await writeFile(outputPath, JSON.stringify(quiz, null, 2) + '\n', 'utf-8');
     console.log(`✅ Converted ${quiz.questions.length} questions to ${outputPath}`);
   } catch (e) {
     console.error(`❌ Error: ${e.message}`);

@@ -9,8 +9,8 @@
  */
 
 import { validateQuiz, validateQuestion, getQuizStats } from './quiz-lib.js';
-import { readFile, writeFile } from 'fs/promises';
-import { resolve } from 'path';
+import { readFile, writeFile, mkdir } from 'fs/promises';
+import { dirname, resolve } from 'path';
 
 async function main() {
   const args = process.argv.slice(2);
@@ -24,6 +24,15 @@ async function main() {
 
   const titleIdx = args.findIndex(a => a === '--title');
   const descIdx = args.findIndex(a => a === '--description');
+
+  if (titleIdx !== -1 && (!args[titleIdx + 1] || args[titleIdx + 1].startsWith('-'))) {
+    console.error('❌ --title requires a value');
+    process.exit(1);
+  }
+  if (descIdx !== -1 && (!args[descIdx + 1] || args[descIdx + 1].startsWith('-'))) {
+    console.error('❌ --description requires a value');
+    process.exit(1);
+  }
 
   // Positional input files: skip flags and the values belonging to flags
   const skipValues = new Set();
@@ -51,18 +60,18 @@ async function main() {
       process.exit(1);
     }
 
-    if (!quiz || !Array.isArray(quiz.questions)) {
+    if (!quiz || typeof quiz !== 'object' || Array.isArray(quiz) || !Array.isArray(quiz.questions)) {
       console.error(`❌ ${file} has no questions array`);
       process.exit(1);
     }
 
-    if (title === null && quiz.title) title = quiz.title;
-    if (!description && quiz.description) description = quiz.description;
+    if (title === null && typeof quiz.title === 'string' && quiz.title.trim()) title = quiz.title.trim();
+    if (!description && typeof quiz.description === 'string' && quiz.description.trim()) description = quiz.description.trim();
 
     for (const q of quiz.questions) {
       const { valid, errors, question } = validateQuestion(q);
       if (!valid) {
-        console.error(`❌ Invalid question in ${file} (${q.id || 'no-id'}): ${errors.join('; ')}`);
+        console.error(`❌ Invalid question in ${file} (${q?.id || 'no-id'}): ${errors.join('; ')}`);
         process.exit(1);
       }
       questions.push(question);
@@ -81,6 +90,7 @@ async function main() {
     process.exit(1);
   }
 
+  await mkdir(dirname(outputPath), { recursive: true });
   await writeFile(outputPath, JSON.stringify(merged, null, 2) + '\n', 'utf-8');
 
   const stats = getQuizStats(merged);
@@ -90,4 +100,7 @@ async function main() {
   console.log(`   Types: ${Object.entries(stats.byType).map(([k, v]) => `${k}:${v}`).join(', ')}`);
 }
 
-main();
+main().catch(e => {
+  console.error(`❌ Error: ${e.message}`);
+  process.exit(1);
+});
